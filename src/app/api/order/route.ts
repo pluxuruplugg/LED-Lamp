@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { trackingUrl } from "@/lib/tracking";
 import { prepareOrder, validateOrder } from "@/lib/order";
+import { InboxConfigurationError, submitInboxOrder } from "@/lib/inbox-order";
 
 export const runtime = "nodejs";
 
@@ -28,6 +29,19 @@ export async function POST(request: Request) {
   const fieldErrors = validateOrder(fields);
   if (Object.keys(fieldErrors).length) return fail(400, fieldErrors);
   if (typeof data.requestId !== "string" || !uuidPattern.test(data.requestId)) return fail(400);
+
+  const mode = process.env.LEADS_SUBMISSION_MODE?.trim() || "legacy";
+  if (mode === "inbox") {
+    try {
+      const receipt = await submitInboxOrder(prepareOrder(fields), data.requestId);
+      if (receipt.success !== true || receipt.accepted !== true || receipt.leadId !== data.requestId || !/^[1-9]\d*$/.test(receipt.landingNumber)) return fail(502);
+      return NextResponse.json(receipt, { headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      // No fallback: the SQL function may have committed even if its response was lost.
+      return fail(error instanceof InboxConfigurationError ? 503 : 502);
+    }
+  }
+  if (mode !== "legacy") return fail(503);
 
   const endpoint = process.env.CRM_LEADS_ENDPOINT?.trim();
   const apiKey = process.env.LANDING_API_KEY?.trim();

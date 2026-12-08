@@ -14,8 +14,9 @@ function load(file, dependencies = {}) {
 
 const order = load('src/lib/order.ts');
 const tracking = load('src/lib/tracking.ts');
-const { POST } = load('src/app/api/order/route.ts', { '@/lib/order': order, '@/lib/tracking': tracking });
-const envKeys = ['CRM_LEADS_ENDPOINT', 'LANDING_API_KEY', 'LANDING_ID', 'LANDING_PRODUCT_ID', 'SITE_URL'];
+const inbox = { InboxConfigurationError: class extends Error {}, submitInboxOrder: async () => { throw new Error('Inbox must not run in legacy tests'); } };
+const { POST } = load('src/app/api/order/route.ts', { '@/lib/order': order, '@/lib/tracking': tracking, '@/lib/inbox-order': inbox });
+const envKeys = ['LEADS_SUBMISSION_MODE', 'CRM_LEADS_ENDPOINT', 'LANDING_API_KEY', 'LANDING_ID', 'LANDING_PRODUCT_ID', 'SITE_URL'];
 const savedEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
 const originalFetch = global.fetch;
 const requestId = 'dc06ae55-a844-4c80-88ed-d944b72d8249';
@@ -24,6 +25,7 @@ let calls;
 
 beforeEach(() => {
   calls = [];
+  process.env.LEADS_SUBMISSION_MODE = 'legacy';
   process.env.CRM_LEADS_ENDPOINT = 'https://crm.invalid/api/leads';
   process.env.LANDING_API_KEY = 'unit-test-key';
   process.env.LANDING_PRODUCT_ID = 'cmwpgamza0001ukr2ru9od6km';
